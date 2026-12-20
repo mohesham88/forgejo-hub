@@ -40,16 +40,60 @@ variable "vpc_cidr" {
   default     = "10.40.0.0/16"
 }
 
-variable "database_instance_class" {
-  description = "RDS PostgreSQL instance class."
+variable "database_engine_version" {
+  description = "Aurora PostgreSQL engine version."
   type        = string
-  default     = "db.t4g.small"
+  default     = "17.12"
 }
 
-variable "database_multi_az" {
-  description = "Enable a standby RDS instance in another Availability Zone."
+variable "database_min_capacity" {
+  description = "Aurora Serverless v2 minimum capacity in ACUs; zero enables auto-pause."
+  type        = number
+  default     = 0
+}
+
+variable "database_max_capacity" {
+  description = "Aurora Serverless v2 maximum capacity in ACUs."
+  type        = number
+  default     = 2
+}
+
+variable "database_seconds_until_auto_pause" {
+  description = "Idle duration before Aurora auto-pauses; null disables auto-pause."
+  type        = number
+  default     = 300
+  nullable    = true
+}
+
+variable "database_instance_count" {
+  description = "Number of Aurora Serverless v2 instances."
+  type        = number
+  default     = 1
+}
+
+variable "database_backup_retention_period" {
+  description = "Aurora automated backup retention in days."
+  type        = number
+  default     = 1
+}
+
+variable "database_deletion_protection" {
+  description = "Protect the Aurora cluster from accidental deletion."
   type        = bool
   default     = false
+}
+
+variable "database_skip_final_snapshot" {
+  description = "Skip a final snapshot when deleting the Aurora cluster."
+  type        = bool
+  default     = true
+}
+
+variable "database_final_snapshot_identifier" {
+  description = "Final snapshot identifier when deleting the Aurora cluster."
+  type        = string
+  default     = null
+  nullable    = true
 }
 
 variable "eks_node_instance_types" {
