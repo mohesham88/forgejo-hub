@@ -49,3 +49,8 @@ variable "endpoint_public_access_cidrs" {
   type    = list(string)
   default = ["0.0.0.0/0"]
 }
+
+variable "database_engine_version" {
+  type    = string
+  default = "17.12"
+}
