@@ -19,3 +19,18 @@ output "eks_viewer_role_arn" {
   description = "Assume this IAM role to access the production EKS cluster with view-only permissions."
   value       = module.eks.viewer_role_arn
 }
+
+output "database_endpoint" {
+  description = "Aurora PostgreSQL writer endpoint."
+  value       = module.database.endpoint
+}
+
+output "database_reader_endpoint" {
+  description = "Aurora PostgreSQL reader endpoint."
+  value       = module.database.reader_endpoint
+}
+
+output "database_secret_arn" {
+  description = "Aurora-managed master secret ARN."
+  value       = module.database.master_user_secret_arn
+}

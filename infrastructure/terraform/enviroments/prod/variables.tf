@@ -54,3 +54,27 @@ variable "endpoint_public_access_cidrs" {
     error_message = "Set at least one trusted CIDR for the production EKS API endpoint."
   }
 }
+
+variable "database_engine_version" {
+  description = "Aurora PostgreSQL engine version."
+  type        = string
+  default     = "17.12"
+}
+
+variable "database_min_capacity" {
+  description = "Aurora Serverless v2 minimum ACUs for the writer and reader."
+  type        = number
+  default     = 0.5
+}
+
+variable "database_max_capacity" {
+  description = "Aurora Serverless v2 maximum ACUs for each instance."
+  type        = number
+  default     = 4
+}
+
+variable "database_final_snapshot_identifier" {
+  description = "Identifier for the final Aurora snapshot on cluster deletion."
+  type        = string
+  default     = "forgejo-hub-prod-postgres-final"
+}
