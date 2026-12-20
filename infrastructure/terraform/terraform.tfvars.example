@@ -4,6 +4,11 @@ environment                         = "dev"
 cluster_version                     = "1.36"
 github_repository                   = "mohesham88/forgejo-hub"
 cluster_endpoint_public_access_cidrs = ["0.0.0.0/0"]
-
-# Set to true only when the added standby database cost is acceptable.
-database_multi_az = false
+database_engine_version             = "17.12"
+database_min_capacity               = 0
+database_max_capacity               = 1
+database_seconds_until_auto_pause   = 300
+database_instance_count             = 1
+database_backup_retention_period    = 1
+database_deletion_protection        = false
+database_skip_final_snapshot        = true

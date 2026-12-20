@@ -32,3 +32,28 @@ module "eks" {
     Environment = var.environment
   }
 }
+
+module "database" {
+  source = "../../modules/aurora"
+
+  cluster_identifier         = "forgejo-hub-${var.environment}-postgres"
+  vpc_id                     = module.vpc.vpc_id
+  subnet_ids                 = module.vpc.private_subnets
+  availability_zones         = var.azs
+  allowed_security_group_ids = [module.eks.cluster_security_group_id]
+  engine_version             = var.database_engine_version
+
+  min_capacity              = var.database_min_capacity
+  max_capacity              = var.database_max_capacity
+  seconds_until_auto_pause  = null
+  instance_count            = 2
+  backup_retention_period   = 7
+  deletion_protection       = true
+  skip_final_snapshot       = false
+  final_snapshot_identifier = var.database_final_snapshot_identifier
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}

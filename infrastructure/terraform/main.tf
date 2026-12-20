@@ -84,66 +84,24 @@ module "eks" {
   tags = local.common_tags
 }
 
-resource "aws_security_group" "database" {
-  name_prefix = "${local.cluster_name}-db-"
-  description = "Allow PostgreSQL access from EKS worker nodes only."
-  vpc_id      = module.vpc.vpc_id
-
-  ingress {
-    description     = "PostgreSQL from the EKS node security group"
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    security_groups = [module.eks.node_security_group_id]
-  }
-
-  egress {
-    description = "Allow database response traffic"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = local.common_tags
-}
-
 module "database" {
-  source  = "terraform-aws-modules/rds/aws"
-  version = "6.12.0"
+  source = "./modules/aurora"
 
-  identifier = "${local.cluster_name}-postgres"
-
-  engine                = "postgres"
-  engine_version        = "17.9"
-  instance_class        = var.database_instance_class
-  allocated_storage     = 20
-  max_allocated_storage = 100
-  storage_type          = "gp3"
-  storage_encrypted     = true
-
-  db_name  = "forgejo"
-  username = "forgejo"
-  port     = 5432
-
-  manage_master_user_password = true
-
-  create_db_subnet_group    = true
-  create_db_parameter_group = false
-  subnet_ids                = module.vpc.private_subnets
-  vpc_security_group_ids    = [aws_security_group.database.id]
-  publicly_accessible       = false
-
-  multi_az                         = var.database_multi_az
-  backup_retention_period          = 7
-  backup_window                    = "04:00-05:00"
-  maintenance_window               = "Sun:03:00-Sun:04:00"
-  auto_minor_version_upgrade       = true
-  deletion_protection              = true
-  skip_final_snapshot              = false
-  final_snapshot_identifier_prefix = "${local.cluster_name}-final"
-
-  tags = local.common_tags
+  cluster_identifier         = "${local.cluster_name}-postgres"
+  vpc_id                     = module.vpc.vpc_id
+  subnet_ids                 = module.vpc.private_subnets
+  availability_zones         = local.azs
+  allowed_security_group_ids = [module.eks.node_security_group_id]
+  engine_version             = var.database_engine_version
+  min_capacity               = var.database_min_capacity
+  max_capacity               = var.database_max_capacity
+  seconds_until_auto_pause   = var.database_seconds_until_auto_pause
+  instance_count             = var.database_instance_count
+  backup_retention_period    = var.database_backup_retention_period
+  deletion_protection        = var.database_deletion_protection
+  skip_final_snapshot        = var.database_skip_final_snapshot
+  final_snapshot_identifier  = var.database_final_snapshot_identifier
+  tags                       = local.common_tags
 }
 
 resource "aws_s3_bucket" "forgejo" {
@@ -223,7 +181,7 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     sid       = "ReadForgejoDatabaseCredentials"
     effect    = "Allow"
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = [module.database.db_instance_master_user_secret_arn]
+    resources = [module.database.master_user_secret_arn]
   }
 }
 
@@ -241,7 +199,7 @@ resource "aws_eks_access_entry" "github_actions" {
 
 resource "aws_eks_access_policy_association" "github_actions" {
   cluster_name  = module.eks.cluster_name
-  principal_arn = aws_iam_role.github_actions.arn
+  principal_arn = aws_eks_access_entry.github_actions.principal_arn
   policy_arn    = "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy"
 
   access_scope {
