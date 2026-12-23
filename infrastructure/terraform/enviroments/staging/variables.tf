@@ -12,6 +12,17 @@ variable "azs" {
   type = list(string)
 }
 
+variable "efs_availability_zone" {
+  description = "Availability Zone for the staging One Zone EFS file system."
+  type        = string
+  default     = "eu-north-1a"
+
+  validation {
+    condition     = contains(var.azs, var.efs_availability_zone)
+    error_message = "efs_availability_zone must be one of the configured availability zones."
+  }
+}
+
 variable "public_subnets" {
   type = list(string)
 }
