@@ -78,3 +78,14 @@ variable "database_final_snapshot_identifier" {
   type        = string
   default     = "forgejo-hub-prod-postgres-final"
 }
+
+variable "github_repository" {
+  description = "GitHub repository allowed to deploy Forgejo, in owner/name form."
+  type        = string
+  default     = "mohesham88/forgejo-hub"
+}
+
+variable "github_oidc_provider_arn" {
+  description = "Account-level GitHub Actions OIDC provider ARN from the account-identity Terraform stack."
+  type        = string
+}

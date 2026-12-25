@@ -15,6 +15,16 @@ output "eks_cluster_name" {
   value       = module.eks.cluster_name
 }
 
+output "github_actions_role_arn" {
+  description = "Set as the AWS_ROLE_ARN variable in the GitHub prod Environment."
+  value       = aws_iam_role.github_actions.arn
+}
+
+output "external_secrets_role_arn" {
+  description = "IAM role assumed by the production External Secrets Operator service account."
+  value       = aws_iam_role.external_secrets.arn
+}
+
 output "eks_viewer_role_arn" {
   description = "Assume this IAM role to access the production EKS cluster with view-only permissions."
   value       = module.eks.viewer_role_arn
@@ -33,6 +43,11 @@ output "database_reader_endpoint" {
 output "database_secret_arn" {
   description = "Aurora-managed master secret ARN."
   value       = module.database.master_user_secret_arn
+}
+
+output "database_name" {
+  description = "Database name used by Forgejo on the production Aurora cluster."
+  value       = "forgejo"
 }
 
 output "forgejo_s3_bucket_name" {

@@ -1,0 +1,28 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: forgejo-gp3
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false"
+provisioner: ebs.csi.aws.com
+parameters:
+  type: gp3
+  encrypted: "true"
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: forgejo-efs
+provisioner: efs.csi.aws.com
+parameters:
+  provisioningMode: efs-ap
+  fileSystemId: ${FORGEJO_EFS_FILE_SYSTEM_ID}
+  directoryPerms: "770"
+  uid: "1000"
+  gid: "1000"
+  basePath: /forgejo
+  ensureUniqueDirectory: "true"
+reclaimPolicy: Retain
+volumeBindingMode: Immediate

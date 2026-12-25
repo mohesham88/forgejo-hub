@@ -21,3 +21,8 @@ output "efs_availability_zone" {
   description = "EFS availability zone; null for Regional EFS."
   value       = aws_efs_file_system.forgejo.availability_zone_name
 }
+
+output "efs_csi_role_arn" {
+  description = "IAM role assumed by the EKS EFS CSI controller service account."
+  value       = aws_iam_role.efs_csi.arn
+}
