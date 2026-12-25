@@ -36,6 +36,7 @@ jobs:
       EKS_CLUSTER_NAME: forgejo-hub-${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
       FORGEJO_DATABASE_SECRET_ARN: ${{ vars.FORGEJO_DATABASE_SECRET_ARN }}
       FORGEJO_DATABASE_NAME: ${{ vars.FORGEJO_DATABASE_NAME }}
+      FORGEJO_DATABASE_ENDPOINT: ${{ vars.FORGEJO_DATABASE_ENDPOINT }}
       FORGEJO_EXTERNAL_SECRETS_ROLE_ARN: ${{ vars.FORGEJO_EXTERNAL_SECRETS_ROLE_ARN }}
       FORGEJO_S3_BUCKET_NAME: ${{ vars.FORGEJO_S3_BUCKET_NAME }}
       FORGEJO_S3_ROLE_ARN: ${{ vars.FORGEJO_S3_ROLE_ARN }}
@@ -52,6 +53,7 @@ jobs:
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_SECRET_ARN" || { echo "Set FORGEJO_DATABASE_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_NAME" || { echo "Set FORGEJO_DATABASE_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_DATABASE_ENDPOINT" || { echo "Set FORGEJO_DATABASE_ENDPOINT in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_EXTERNAL_SECRETS_ROLE_ARN" || { echo "Set FORGEJO_EXTERNAL_SECRETS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_BUCKET_NAME" || { echo "Set FORGEJO_S3_BUCKET_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_ROLE_ARN" || { echo "Set FORGEJO_S3_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
@@ -113,10 +115,15 @@ jobs:
 
       - name: Synchronize database Secret from AWS
         run: |
-          envsubst < kubernetes/forgejo/external-database-secret.yaml |
+          envsubst '${FORGEJO_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_NAME} ${FORGEJO_DATABASE_ENDPOINT}' \
+            < kubernetes/forgejo/external-database-secret.yaml |
             kubectl apply --filename -
-          kubectl wait --for=condition=Ready externalsecret/forgejo-database \
-            --namespace "$FORGEJO_NAMESPACE" --timeout=5m
+          if ! kubectl wait --for=condition=Ready externalsecret/forgejo-database \
+            --namespace "$FORGEJO_NAMESPACE" --timeout=5m; then
+            kubectl describe externalsecret forgejo-database --namespace "$FORGEJO_NAMESPACE"
+            kubectl describe secretstore aws-secretsmanager --namespace "$FORGEJO_NAMESPACE"
+            exit 1
+          fi
 
       - name: Check existing Forgejo volume
         run: |
