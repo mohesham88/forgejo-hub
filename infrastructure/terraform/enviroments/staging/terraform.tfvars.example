@@ -1,4 +1,8 @@
 environment = "staging"
+github_repository = "mohesham88/forgejo-hub"
+# Get this value from `terraform output -raw github_oidc_provider_arn`
+# in infrastructure/terraform/account-identity after applying that stack.
+github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
 
 cidr = "10.0.0.0/16"
 

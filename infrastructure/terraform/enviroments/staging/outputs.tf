@@ -15,6 +15,11 @@ output "eks_viewer_role_arn" {
   value       = module.eks.viewer_role_arn
 }
 
+output "eks_cluster_name" {
+  description = "Staging EKS cluster name."
+  value       = module.eks.cluster_name
+}
+
 output "database_endpoint" {
   description = "Aurora PostgreSQL writer endpoint."
   value       = aws_cloudformation_stack.database.outputs["DatabaseEndpoint"]
@@ -28,4 +33,29 @@ output "database_secret_arn" {
 output "database_name" {
   description = "Database name used by Forgejo on the staging Aurora cluster."
   value       = "postgres"
+}
+
+output "github_actions_role_arn" {
+  description = "Set as the AWS_ROLE_ARN variable in the GitHub staging Environment."
+  value       = aws_iam_role.github_actions.arn
+}
+
+output "external_secrets_role_arn" {
+  description = "IAM role assumed by the staging External Secrets Operator service account."
+  value       = aws_iam_role.external_secrets.arn
+}
+
+output "forgejo_s3_bucket_name" {
+  description = "Staging S3 bucket for Forgejo LFS objects."
+  value       = module.forgejo_storage.s3_bucket_name
+}
+
+output "forgejo_s3_role_arn" {
+  description = "Staging IAM role for Forgejo S3 access via IRSA."
+  value       = module.forgejo_storage.forgejo_s3_role_arn
+}
+
+output "forgejo_efs_file_system_id" {
+  description = "Staging EFS filesystem ID for Forgejo repositories."
+  value       = module.forgejo_storage.efs_file_system_id
 }

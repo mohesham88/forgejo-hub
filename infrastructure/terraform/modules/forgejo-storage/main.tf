@@ -166,7 +166,7 @@ data "aws_iam_policy_document" "forgejo_s3" {
       "s3:ListMultipartUploadParts",
       "s3:PutObject",
     ]
-    resources = ["${aws_s3_bucket.forgejo.arn}/*"]
+    resources = ["${aws_s3_bucket.forgejo.arn}/lfs/*"]
   }
 }
 
@@ -174,4 +174,40 @@ resource "aws_iam_role_policy" "forgejo_s3" {
   name   = "${var.name_prefix}-${var.environment}-forgejo-s3"
   role   = aws_iam_role.forgejo_s3.id
   policy = data.aws_iam_policy_document.forgejo_s3.json
+}
+
+data "aws_iam_policy_document" "efs_csi_assume_role" {
+  statement {
+    effect  = "Allow"
+    actions = ["sts:AssumeRoleWithWebIdentity"]
+
+    principals {
+      type        = "Federated"
+      identifiers = [var.oidc_provider_arn]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${replace(var.oidc_issuer_url, "https://", "")}:aud"
+      values   = ["sts.amazonaws.com"]
+    }
+
+    condition {
+      test     = "StringEquals"
+      variable = "${replace(var.oidc_issuer_url, "https://", "")}:sub"
+      values   = ["system:serviceaccount:kube-system:efs-csi-controller-sa"]
+    }
+  }
+}
+
+resource "aws_iam_role" "efs_csi" {
+  name               = "${var.name_prefix}-${var.environment}-efs-csi"
+  assume_role_policy = data.aws_iam_policy_document.efs_csi_assume_role.json
+  description        = "IAM role for the EKS EFS CSI controller service account."
+  tags               = var.tags
+}
+
+resource "aws_iam_role_policy_attachment" "efs_csi" {
+  role       = aws_iam_role.efs_csi.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonEFSCSIDriverPolicy"
 }

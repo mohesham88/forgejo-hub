@@ -1,0 +1,46 @@
+image:
+  rootless: true
+
+service:
+  http:
+    type: ClusterIP
+  ssh:
+    type: ClusterIP
+
+ingress:
+  enabled: false
+
+persistence:
+  enabled: true
+  storageClass: forgejo-efs
+  size: 20Gi
+  accessModes:
+    - ReadWriteMany
+
+serviceAccount:
+  create: true
+  name: forgejo
+  automountServiceAccountToken: true
+  annotations:
+    eks.amazonaws.com/role-arn: ${FORGEJO_S3_ROLE_ARN}
+
+gitea:
+  admin:
+    username: forgejo_admin
+    email: forgejo-admin@example.invalid
+    passwordMode: initialOnlyRequireReset
+  additionalConfigSources:
+    - secret:
+        secretName: forgejo-database
+  config:
+    service:
+      DISABLE_REGISTRATION: true
+      REQUIRE_SIGNIN_VIEW: true
+    lfs:
+      STORAGE_TYPE: minio
+      MINIO_ENDPOINT: s3.eu-north-1.amazonaws.com
+      MINIO_BUCKET: ${FORGEJO_S3_BUCKET_NAME}
+      MINIO_LOCATION: eu-north-1
+      MINIO_BASE_PATH: lfs/
+      MINIO_USE_SSL: true
+      MINIO_BUCKET_LOOKUP: dns

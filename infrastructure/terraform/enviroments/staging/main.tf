@@ -56,6 +56,24 @@ module "forgejo_storage" {
   }
 }
 
+resource "aws_eks_addon" "efs_csi" {
+  cluster_name                = module.eks.cluster_name
+  addon_name                  = "aws-efs-csi-driver"
+  service_account_role_arn    = module.forgejo_storage.efs_csi_role_arn
+  resolve_conflicts_on_create = "OVERWRITE"
+  resolve_conflicts_on_update = "PRESERVE"
+
+  depends_on = [
+    module.eks,
+    module.forgejo_storage,
+  ]
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}
+
 resource "aws_security_group" "database" {
   name_prefix = "forgejo-hub-${var.environment}-db-"
   description = "Allow PostgreSQL access from EKS nodes."

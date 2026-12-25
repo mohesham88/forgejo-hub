@@ -1,0 +1,152 @@
+name: Deploy Forgejo
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/deploy-forgejo.yml"
+      - "kubernetes/**"
+  workflow_dispatch:
+    inputs:
+      target_environment:
+        description: Environment to deploy
+        type: choice
+        options:
+          - staging
+          - prod
+        default: staging
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: forgejo-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
+    env:
+      AWS_REGION: eu-north-1
+      FORGEJO_ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
+      EKS_CLUSTER_NAME: forgejo-hub-${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
+      FORGEJO_DATABASE_SECRET_ARN: ${{ vars.FORGEJO_DATABASE_SECRET_ARN }}
+      FORGEJO_DATABASE_NAME: ${{ vars.FORGEJO_DATABASE_NAME }}
+      FORGEJO_EXTERNAL_SECRETS_ROLE_ARN: ${{ vars.FORGEJO_EXTERNAL_SECRETS_ROLE_ARN }}
+      FORGEJO_S3_BUCKET_NAME: ${{ vars.FORGEJO_S3_BUCKET_NAME }}
+      FORGEJO_S3_ROLE_ARN: ${{ vars.FORGEJO_S3_ROLE_ARN }}
+      FORGEJO_EFS_FILE_SYSTEM_ID: ${{ vars.FORGEJO_EFS_FILE_SYSTEM_ID }}
+      FORGEJO_NAMESPACE: forgejo
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        env:
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_DATABASE_SECRET_ARN" || { echo "Set FORGEJO_DATABASE_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_DATABASE_NAME" || { echo "Set FORGEJO_DATABASE_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_EXTERNAL_SECRETS_ROLE_ARN" || { echo "Set FORGEJO_EXTERNAL_SECRETS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_S3_BUCKET_NAME" || { echo "Set FORGEJO_S3_BUCKET_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_S3_ROLE_ARN" || { echo "Set FORGEJO_S3_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_EFS_FILE_SYSTEM_ID" || { echo "Set FORGEJO_EFS_FILE_SYSTEM_ID in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: forgejo-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: "v1.36.0"
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: "v3.16.4"
+
+      - name: Configure Kubernetes access
+        run: aws eks update-kubeconfig --region "$AWS_REGION" --name "$EKS_CLUSTER_NAME"
+
+      - name: Install envsubst
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes gettext-base
+
+      - name: Prepare namespace and persistent storage
+        run: |
+          kubectl create namespace "$FORGEJO_NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl rollout status deployment/efs-csi-controller \
+            --namespace kube-system --timeout=5m
+          envsubst '${FORGEJO_EFS_FILE_SYSTEM_ID}' < kubernetes/storageclass.yaml |
+            kubectl apply --filename -
+
+      - name: Install External Secrets Operator
+        run: |
+          helm repo add external-secrets https://charts.external-secrets.io
+          helm upgrade --install external-secrets external-secrets/external-secrets \
+            --version 2.15.0 \
+            --namespace external-secrets \
+            --create-namespace \
+            --set installCRDs=true \
+            --set serviceAccount.name=external-secrets \
+            --set-string 'serviceAccount.annotations.eks\.amazonaws\.com/role-arn'="$FORGEJO_EXTERNAL_SECRETS_ROLE_ARN" \
+            --wait --timeout 5m
+
+      - name: Install Reloader
+        run: |
+          helm repo add stakater https://stakater.github.io/stakater-charts
+          helm upgrade --install reloader stakater/reloader \
+            --version 2.2.21 \
+            --namespace reloader \
+            --create-namespace \
+            --wait --timeout 5m
+
+      - name: Synchronize database Secret from AWS
+        run: |
+          envsubst < kubernetes/forgejo/external-database-secret.yaml |
+            kubectl apply --filename -
+          kubectl wait --for=condition=Ready externalsecret/forgejo-database \
+            --namespace "$FORGEJO_NAMESPACE" --timeout=5m
+
+      - name: Check existing Forgejo volume
+        run: |
+          existing_storage_class="$(kubectl get pvc gitea-shared-storage \
+            --namespace "$FORGEJO_NAMESPACE" \
+            --ignore-not-found \
+            --output jsonpath='{.spec.storageClassName}')"
+          if [ -n "$existing_storage_class" ] && [ "$existing_storage_class" != "forgejo-efs" ]; then
+            echo "The existing Forgejo PVC uses '$existing_storage_class'. Kubernetes cannot change a PVC's StorageClass in place."
+            echo "Migrate the existing data to EFS before deploying this configuration."
+            exit 1
+          fi
+
+      - name: Deploy Forgejo
+        run: |
+          envsubst '${FORGEJO_S3_BUCKET_NAME} ${FORGEJO_S3_ROLE_ARN}' \
+            < kubernetes/forgejo/values.yaml \
+            > "$RUNNER_TEMP/forgejo-values.yaml"
+          helm upgrade --install forgejo \
+            oci://code.forgejo.org/forgejo-helm/forgejo \
+            --version 16.0.1 \
+            --namespace "$FORGEJO_NAMESPACE" \
+            --values "$RUNNER_TEMP/forgejo-values.yaml" \
+            --wait --timeout 10m
+          kubectl annotate deployment \
+            --namespace "$FORGEJO_NAMESPACE" \
+            --selector app.kubernetes.io/instance=forgejo \
+            secret.reloader.stakater.com/reload=forgejo-database \
+            --overwrite
+          kubectl rollout status deployment \
+            --namespace "$FORGEJO_NAMESPACE" \
+            --selector app.kubernetes.io/instance=forgejo \
+            --timeout=10m
