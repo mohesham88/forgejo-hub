@@ -91,3 +91,10 @@ spec:
             - name: bootstrap-data
               mountPath: /bootstrap
               readOnly: true
+      containers:
+        - name: bootstrap-complete
+          image: postgres:17-alpine
+          command:
+            - /bin/sh
+            - -c
+            - exit 0
