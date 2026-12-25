@@ -75,7 +75,8 @@ jobs:
             --query "length(Versions[?contains(VersionStages, 'AWSCURRENT')])" \
             --output text)"
           if [ "$current_version" = "0" ]; then
-            password="$(            password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')")"
+            password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+            test -n "$password" || { echo "Failed to generate the Forgejo database password."; exit 1; }
             aws secretsmanager put-secret-value \
               --secret-id "$FORGEJO_APP_DATABASE_SECRET_ARN" \
               --secret-string "$password" \
