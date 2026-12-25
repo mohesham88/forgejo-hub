@@ -34,6 +34,28 @@ module "eks" {
   }
 }
 
+module "forgejo_storage" {
+  source = "../../modules/forgejo-storage"
+
+  name_prefix             = "forgejo-hub"
+  environment             = var.environment
+  vpc_id                  = module.vpc.vpc_id
+  private_route_table_ids = toset(module.vpc.private_route_table_ids)
+  efs_subnet_ids = {
+    for index, az in var.azs : az => module.vpc.private_subnets[index]
+    if az == var.efs_availability_zone
+  }
+  efs_availability_zone      = var.efs_availability_zone
+  eks_node_security_group_id = module.eks.cluster_security_group_id
+  oidc_provider_arn          = module.eks.oidc_provider_arn
+  oidc_issuer_url            = module.eks.cluster_oidc_issuer_url
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}
+
 resource "aws_security_group" "database" {
   name_prefix = "forgejo-hub-${var.environment}-db-"
   description = "Allow PostgreSQL access from EKS nodes."

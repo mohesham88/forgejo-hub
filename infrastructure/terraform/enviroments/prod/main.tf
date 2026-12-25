@@ -33,6 +33,27 @@ module "eks" {
   }
 }
 
+module "forgejo_storage" {
+  source = "../../modules/forgejo-storage"
+
+  name_prefix             = "forgejo-hub"
+  environment             = var.environment
+  vpc_id                  = module.vpc.vpc_id
+  private_route_table_ids = toset(module.vpc.private_route_table_ids)
+  efs_subnet_ids = {
+    for index, az in var.azs : az => module.vpc.private_subnets[index]
+  }
+  eks_node_security_group_id = module.eks.cluster_security_group_id
+  oidc_provider_arn          = module.eks.oidc_provider_arn
+  oidc_issuer_url            = module.eks.cluster_oidc_issuer_url
+  enable_automatic_backups   = true
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}
+
 module "database" {
   source = "../../modules/aurora"
 

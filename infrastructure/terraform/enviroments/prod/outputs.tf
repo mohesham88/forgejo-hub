@@ -34,3 +34,18 @@ output "database_secret_arn" {
   description = "Aurora-managed master secret ARN."
   value       = module.database.master_user_secret_arn
 }
+
+output "forgejo_s3_bucket_name" {
+  description = "Production S3 bucket for Forgejo object storage."
+  value       = module.forgejo_storage.s3_bucket_name
+}
+
+output "forgejo_s3_role_arn" {
+  description = "Production IAM role for Forgejo S3 access via IRSA."
+  value       = module.forgejo_storage.forgejo_s3_role_arn
+}
+
+output "forgejo_efs_file_system_id" {
+  description = "Production Regional EFS filesystem ID for Forgejo repositories."
+  value       = module.forgejo_storage.efs_file_system_id
+}
