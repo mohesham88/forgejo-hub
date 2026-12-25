@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: forgejo-db-bootstrap
+  namespace: forgejo
+  annotations:
+    eks.amazonaws.com/role-arn: ${FORGEJO_DB_BOOTSTRAP_ROLE_ARN}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: forgejo-db-bootstrap
+  namespace: forgejo
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      restartPolicy: Never
+      serviceAccountName: forgejo-db-bootstrap
+      securityContext:
+        fsGroup: 999
+      volumes:
+        - name: bootstrap-data
+          emptyDir:
+            medium: Memory
+      initContainers:
+        - name: get-database-credentials
+          image: public.ecr.aws/aws-cli/aws-cli:2.27.49
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              set -eu
+              umask 027
+              aws secretsmanager get-secret-value \
+                --region "$AWS_REGION" \
+                --secret-id "$FORGEJO_APP_DATABASE_SECRET_ARN" \
+                --query SecretString \
+                --output text > /bootstrap/app-password
+              aws rds generate-db-auth-token \
+                --region "$AWS_REGION" \
+                --hostname "$FORGEJO_DATABASE_ENDPOINT" \
+                --port 5432 \
+                --username forgejo > /bootstrap/master-token
+              chmod 0440 /bootstrap/app-password /bootstrap/master-token
+          env:
+            - name: AWS_REGION
+              value: eu-north-1
+            - name: FORGEJO_APP_DATABASE_SECRET_ARN
+              value: ${FORGEJO_APP_DATABASE_SECRET_ARN}
+            - name: FORGEJO_DATABASE_ENDPOINT
+              value: ${FORGEJO_DATABASE_ENDPOINT}
+          volumeMounts:
+            - name: bootstrap-data
+              mountPath: /bootstrap
+        - name: initialize-forgejo-role
+          image: postgres:17-alpine
+          command:
+            - /bin/sh
+            - -c
+          args:
+            - |
+              set -eu
+              export PGPASSWORD="$(cat /bootstrap/master-token)"
+              export FORGEJO_APP_PASSWORD="$(cat /bootstrap/app-password)"
+              export PGSSLMODE=require
+              psql \
+                --no-password \
+                --set=ON_ERROR_STOP=1 \
+                --set=database_name="$FORGEJO_DATABASE_NAME" \
+                --host="$FORGEJO_DATABASE_ENDPOINT" \
+                --port=5432 \
+                --username=forgejo \
+                --dbname="$FORGEJO_DATABASE_NAME" <<'SQL'
+              \getenv app_password FORGEJO_APP_PASSWORD
+              SELECT format('CREATE ROLE forgejo_app LOGIN PASSWORD %L', :'app_password')
+              WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'forgejo_app')
+              \gexec
+              ALTER ROLE forgejo_app WITH LOGIN PASSWORD :'app_password';
+              GRANT CONNECT ON DATABASE :"database_name" TO forgejo_app;
+              GRANT USAGE, CREATE ON SCHEMA public TO forgejo_app;
+              SQL
+          env:
+            - name: FORGEJO_DATABASE_ENDPOINT
+              value: ${FORGEJO_DATABASE_ENDPOINT}
+            - name: FORGEJO_DATABASE_NAME
+              value: ${FORGEJO_DATABASE_NAME}
+          volumeMounts:
+            - name: bootstrap-data
+              mountPath: /bootstrap
+              readOnly: true

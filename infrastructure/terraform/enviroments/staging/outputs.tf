@@ -26,8 +26,18 @@ output "database_endpoint" {
 }
 
 output "database_secret_arn" {
-  description = "Aurora-managed master secret ARN."
+  description = "Aurora-managed master secret ARN, used only for database administration."
   value       = aws_cloudformation_stack.database.outputs["DatabaseSecretArn"]
+}
+
+output "forgejo_database_secret_arn" {
+  description = "Secrets Manager ARN for the dedicated Forgejo application database password."
+  value       = aws_secretsmanager_secret.forgejo_database.arn
+}
+
+output "database_bootstrap_role_arn" {
+  description = "IAM role ARN assumed by the in-cluster database bootstrap job."
+  value       = module.database_bootstrap.role_arn
 }
 
 output "database_name" {

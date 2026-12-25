@@ -34,9 +34,10 @@ jobs:
       AWS_REGION: eu-north-1
       FORGEJO_ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
       EKS_CLUSTER_NAME: forgejo-hub-${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
-      FORGEJO_DATABASE_SECRET_ARN: ${{ vars.FORGEJO_DATABASE_SECRET_ARN }}
       FORGEJO_DATABASE_NAME: ${{ vars.FORGEJO_DATABASE_NAME }}
       FORGEJO_DATABASE_ENDPOINT: ${{ vars.FORGEJO_DATABASE_ENDPOINT }}
+      FORGEJO_APP_DATABASE_SECRET_ARN: ${{ vars.FORGEJO_APP_DATABASE_SECRET_ARN }}
+      FORGEJO_DB_BOOTSTRAP_ROLE_ARN: ${{ vars.FORGEJO_DB_BOOTSTRAP_ROLE_ARN }}
       FORGEJO_EXTERNAL_SECRETS_ROLE_ARN: ${{ vars.FORGEJO_EXTERNAL_SECRETS_ROLE_ARN }}
       FORGEJO_S3_BUCKET_NAME: ${{ vars.FORGEJO_S3_BUCKET_NAME }}
       FORGEJO_S3_ROLE_ARN: ${{ vars.FORGEJO_S3_ROLE_ARN }}
@@ -51,9 +52,10 @@ jobs:
           AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
         run: |
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
-          test -n "$FORGEJO_DATABASE_SECRET_ARN" || { echo "Set FORGEJO_DATABASE_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_NAME" || { echo "Set FORGEJO_DATABASE_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_ENDPOINT" || { echo "Set FORGEJO_DATABASE_ENDPOINT in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_APP_DATABASE_SECRET_ARN" || { echo "Set FORGEJO_APP_DATABASE_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_DB_BOOTSTRAP_ROLE_ARN" || { echo "Set FORGEJO_DB_BOOTSTRAP_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_EXTERNAL_SECRETS_ROLE_ARN" || { echo "Set FORGEJO_EXTERNAL_SECRETS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_BUCKET_NAME" || { echo "Set FORGEJO_S3_BUCKET_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_ROLE_ARN" || { echo "Set FORGEJO_S3_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
@@ -65,6 +67,20 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           role-session-name: forgejo-github-deploy
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Initialize application database password
+        run: |
+          current_version="$(aws secretsmanager list-secret-version-ids \
+            --secret-id "$FORGEJO_APP_DATABASE_SECRET_ARN" \
+            --query "length(Versions[?contains(VersionStages, 'AWSCURRENT')])" \
+            --output text)"
+          if [ "$current_version" = "0" ]; then
+            password="$(            password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')")"
+            aws secretsmanager put-secret-value \
+              --secret-id "$FORGEJO_APP_DATABASE_SECRET_ARN" \
+              --secret-string "$password" \
+              --output text >/dev/null
+          fi
 
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
@@ -113,9 +129,24 @@ jobs:
             --create-namespace \
             --wait --timeout 5m
 
+      - name: Bootstrap Forgejo database role
+        run: |
+          kubectl delete job forgejo-db-bootstrap \
+            --namespace "$FORGEJO_NAMESPACE" --ignore-not-found
+          envsubst '${FORGEJO_DB_BOOTSTRAP_ROLE_ARN} ${FORGEJO_APP_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_ENDPOINT} ${FORGEJO_DATABASE_NAME}' \
+            < kubernetes/forgejo/database-bootstrap.yaml |
+            kubectl apply --filename -
+          if ! kubectl wait --for=condition=complete job/forgejo-db-bootstrap \
+            --namespace "$FORGEJO_NAMESPACE" --timeout=5m; then
+            kubectl describe job forgejo-db-bootstrap --namespace "$FORGEJO_NAMESPACE"
+            kubectl logs job/forgejo-db-bootstrap --namespace "$FORGEJO_NAMESPACE" \
+              --all-containers=true --prefix=true
+            exit 1
+          fi
+
       - name: Synchronize database Secret from AWS
         run: |
-          envsubst '${FORGEJO_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_NAME} ${FORGEJO_DATABASE_ENDPOINT}' \
+          envsubst '${FORGEJO_APP_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_NAME} ${FORGEJO_DATABASE_ENDPOINT}' \
             < kubernetes/forgejo/external-database-secret.yaml |
             kubectl apply --filename -
           if ! kubectl wait --for=condition=Ready externalsecret/forgejo-database \
@@ -142,12 +173,26 @@ jobs:
           envsubst '${FORGEJO_S3_BUCKET_NAME} ${FORGEJO_S3_ROLE_ARN}' \
             < kubernetes/forgejo/values.yaml \
             > "$RUNNER_TEMP/forgejo-values.yaml"
-          helm upgrade --install forgejo \
+          if ! helm upgrade --install forgejo \
             oci://code.forgejo.org/forgejo-helm/forgejo \
             --version 16.0.1 \
             --namespace "$FORGEJO_NAMESPACE" \
             --values "$RUNNER_TEMP/forgejo-values.yaml" \
-            --wait --timeout 10m
+            --wait --timeout 10m; then
+            kubectl get pods --namespace "$FORGEJO_NAMESPACE" --output wide
+            kubectl get events --namespace "$FORGEJO_NAMESPACE" --sort-by=.lastTimestamp
+            for pod in $(kubectl get pods --namespace "$FORGEJO_NAMESPACE" \
+              --selector app.kubernetes.io/instance=forgejo \
+              --output jsonpath='{.items[*].metadata.name}'); do
+              kubectl describe pod "$pod" --namespace "$FORGEJO_NAMESPACE"
+              for container in $(kubectl get pod "$pod" --namespace "$FORGEJO_NAMESPACE" \
+                --output jsonpath='{.spec.initContainers[*].name}'); do
+                kubectl logs "$pod" --namespace "$FORGEJO_NAMESPACE" \
+                  --container "$container" --previous || true
+              done
+            done
+            exit 1
+          fi
           kubectl annotate deployment \
             --namespace "$FORGEJO_NAMESPACE" \
             --selector app.kubernetes.io/instance=forgejo \

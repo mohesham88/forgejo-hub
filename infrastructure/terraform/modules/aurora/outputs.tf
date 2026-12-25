@@ -3,6 +3,11 @@ output "cluster_identifier" {
   value       = aws_rds_cluster.database.cluster_identifier
 }
 
+output "cluster_resource_id" {
+  description = "Immutable Aurora cluster resource ID used in IAM database authentication policies."
+  value       = aws_rds_cluster.database.cluster_resource_id
+}
+
 output "endpoint" {
   description = "Aurora writer endpoint."
   value       = aws_rds_cluster.database.endpoint

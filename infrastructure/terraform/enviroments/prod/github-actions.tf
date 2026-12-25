@@ -40,6 +40,13 @@ data "aws_iam_policy_document" "github_actions_permissions" {
     actions   = ["eks:DescribeCluster"]
     resources = [module.eks.cluster_arn]
   }
+
+  statement {
+    sid       = "InitializeForgejoDatabasePassword"
+    effect    = "Allow"
+    actions   = ["secretsmanager:ListSecretVersionIds", "secretsmanager:PutSecretValue"]
+    resources = [aws_secretsmanager_secret.forgejo_database.arn]
+  }
 }
 
 resource "aws_iam_role_policy" "github_actions" {
@@ -88,7 +95,7 @@ data "aws_iam_policy_document" "external_secrets_permissions" {
     sid       = "ReadProductionDatabaseSecret"
     effect    = "Allow"
     actions   = ["secretsmanager:DescribeSecret", "secretsmanager:GetSecretValue"]
-    resources = [module.database.master_user_secret_arn]
+    resources = [aws_secretsmanager_secret.forgejo_database.arn]
   }
 }
 

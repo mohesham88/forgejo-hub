@@ -34,6 +34,39 @@ module "eks" {
   }
 }
 
+data "aws_rds_cluster" "database" {
+  cluster_identifier = "forgejo-hub-${var.environment}-postgres"
+  depends_on         = [aws_cloudformation_stack.database]
+}
+
+resource "aws_secretsmanager_secret" "forgejo_database" {
+  name                    = "forgejo-hub-${var.environment}-forgejo-database"
+  description             = "Password for the Forgejo application database role."
+  recovery_window_in_days = 7
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}
+
+module "database_bootstrap" {
+  source = "../../modules/database-bootstrap"
+
+  name_prefix            = "forgejo-hub"
+  environment            = var.environment
+  oidc_provider_arn      = module.eks.oidc_provider_arn
+  oidc_issuer            = replace(module.eks.cluster_oidc_issuer_url, "https://", "")
+  cluster_resource_id    = data.aws_rds_cluster.database.cluster_resource_id
+  master_username        = "forgejo"
+  application_secret_arn = aws_secretsmanager_secret.forgejo_database.arn
+
+  tags = {
+    Project     = "Forgejo-Hub"
+    Environment = var.environment
+  }
+}
+
 module "forgejo_storage" {
   source = "../../modules/forgejo-storage"
 

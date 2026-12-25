@@ -45,6 +45,16 @@ output "database_secret_arn" {
   value       = module.database.master_user_secret_arn
 }
 
+output "forgejo_database_secret_arn" {
+  description = "Secrets Manager ARN for the dedicated Forgejo application database password."
+  value       = aws_secretsmanager_secret.forgejo_database.arn
+}
+
+output "database_bootstrap_role_arn" {
+  description = "IAM role ARN assumed by the in-cluster database bootstrap job."
+  value       = module.database_bootstrap.role_arn
+}
+
 output "database_name" {
   description = "Database name used by Forgejo on the production Aurora cluster."
   value       = "forgejo"
