@@ -79,13 +79,21 @@ variable "database_final_snapshot_identifier" {
   default     = "forgejo-hub-prod-postgres-final"
 }
 
-variable "github_repository" {
-  description = "GitHub repository allowed to deploy Forgejo, in owner/name form."
-  type        = string
-  default     = "mohesham88/forgejo-hub"
-}
-
 variable "github_oidc_provider_arn" {
   description = "Account-level GitHub Actions OIDC provider ARN from the account-identity Terraform stack."
   type        = string
+}
+
+variable "github_actions_oidc_subject" {
+  description = "Exact GitHub Actions OIDC subject for the production GitHub Environment."
+  type        = string
+
+  validation {
+    condition = (
+      startswith(var.github_actions_oidc_subject, "repo:") &&
+      endswith(var.github_actions_oidc_subject, ":environment:${var.environment}") &&
+      !strcontains(var.github_actions_oidc_subject, "*")
+    )
+    error_message = "github_actions_oidc_subject must be an exact repository subject for this environment and must not contain wildcards."
+  }
 }

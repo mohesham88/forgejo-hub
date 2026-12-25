@@ -17,7 +17,7 @@ data "aws_iam_policy_document" "github_actions_assume_role" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:staging"]
+      values   = [var.github_actions_oidc_subject]
     }
   }
 }
