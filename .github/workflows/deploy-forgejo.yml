@@ -34,6 +34,7 @@ jobs:
       AWS_REGION: eu-north-1
       FORGEJO_ENVIRONMENT: ${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
       EKS_CLUSTER_NAME: forgejo-hub-${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
+      FORGEJO_ROOT_URL: ${{ vars.FORGEJO_ROOT_URL }}
       FORGEJO_DATABASE_NAME: ${{ vars.FORGEJO_DATABASE_NAME }}
       FORGEJO_DATABASE_ENDPOINT: ${{ vars.FORGEJO_DATABASE_ENDPOINT }}
       FORGEJO_DATABASE_ADMIN_SECRET_ARN: ${{ vars.FORGEJO_DATABASE_ADMIN_SECRET_ARN }}
@@ -52,6 +53,15 @@ jobs:
           AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
         run: |
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_ROOT_URL" || { echo "Set FORGEJO_ROOT_URL in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          case "$FORGEJO_ROOT_URL" in
+            http://*|https://*) ;;
+            *) echo "FORGEJO_ROOT_URL must start with http:// or https://."; exit 1 ;;
+          esac
+          case "$FORGEJO_ROOT_URL" in
+            */) ;;
+            *) echo "FORGEJO_ROOT_URL must end with a slash."; exit 1 ;;
+          esac
           test -n "$FORGEJO_DATABASE_NAME" || { echo "Set FORGEJO_DATABASE_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_ENDPOINT" || { echo "Set FORGEJO_DATABASE_ENDPOINT in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_ADMIN_SECRET_ARN" || { echo "Set FORGEJO_DATABASE_ADMIN_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
@@ -185,7 +195,7 @@ jobs:
 
       - name: Deploy Forgejo
         run: |
-          envsubst '${FORGEJO_S3_BUCKET_NAME} ${FORGEJO_S3_ROLE_ARN}' \
+          envsubst '${FORGEJO_ROOT_URL} ${FORGEJO_S3_BUCKET_NAME} ${FORGEJO_S3_ROLE_ARN}' \
             < kubernetes/forgejo/values.yaml \
             > "$RUNNER_TEMP/forgejo-values.yaml"
           if ! helm upgrade --install forgejo \
