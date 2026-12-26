@@ -3,7 +3,9 @@ image:
 
 service:
   http:
-    type: ClusterIP
+    type: LoadBalancer
+    annotations:
+      service.beta.kubernetes.io/aws-load-balancer-internal: "false"
   ssh:
     type: ClusterIP
 
