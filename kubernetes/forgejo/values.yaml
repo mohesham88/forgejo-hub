@@ -36,7 +36,7 @@ gitea:
         secretName: forgejo-database
   config:
     service:
-      DISABLE_REGISTRATION: true
+      DISABLE_REGISTRATION: false
       REQUIRE_SIGNIN_VIEW: true
     lfs:
       STORAGE_TYPE: minio
