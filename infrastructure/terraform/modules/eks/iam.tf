@@ -96,6 +96,20 @@ resource "aws_iam_role_policy_attachment" "cluster" {
   policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
 }
 
+resource "aws_iam_role_policy" "elb_security_group_quota_validation" {
+  name = "${var.name}-${var.environment}-elb-security-group-quota-validation"
+  role = aws_iam_role.eks.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "ec2:ValidateSecurityGroupQuotasForInterface"
+      Resource = "*"
+    }]
+  })
+}
+
 resource "aws_iam_role" "nodes" {
   name               = "${var.name}-${var.environment}-nodes-role"
   assume_role_policy = data.aws_iam_policy_document.nodes_assume_role.json
