@@ -24,3 +24,7 @@ private_subnets = [
 node_instances_type = ["t3.medium"]
 
 database_engine_version             = "17.12"
+database_instance_class             = "db.t4g.micro"
+database_allocated_storage          = 20
+database_max_allocated_storage      = 100
+database_final_snapshot_identifier  = "forgejo-hub-staging-postgres-final"

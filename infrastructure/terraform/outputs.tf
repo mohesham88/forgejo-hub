@@ -19,18 +19,13 @@ output "github_actions_role_arn" {
 }
 
 output "database_secret_arn" {
-  description = "Aurora-managed master secret ARN to set as FORGEJO_DATABASE_SECRET_ARN."
+  description = "RDS-managed administrative database secret ARN."
   value       = module.database.master_user_secret_arn
 }
 
 output "database_endpoint" {
-  description = "Aurora PostgreSQL writer endpoint."
+  description = "RDS PostgreSQL endpoint hostname."
   value       = module.database.endpoint
-}
-
-output "database_reader_endpoint" {
-  description = "Aurora PostgreSQL reader endpoint."
-  value       = module.database.reader_endpoint
 }
 
 output "object_storage_bucket" {

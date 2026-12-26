@@ -85,21 +85,19 @@ module "eks" {
 }
 
 module "database" {
-  source = "./modules/aurora"
+  source = "./modules/postgres"
 
-  cluster_identifier         = "${local.cluster_name}-postgres"
+  identifier                 = "${local.cluster_name}-postgres-db"
   vpc_id                     = module.vpc.vpc_id
   subnet_ids                 = module.vpc.private_subnets
-  availability_zones         = local.azs
   allowed_security_group_ids = [module.eks.node_security_group_id]
   engine_version             = var.database_engine_version
-  min_capacity               = var.database_min_capacity
-  max_capacity               = var.database_max_capacity
-  seconds_until_auto_pause   = var.database_seconds_until_auto_pause
-  instance_count             = var.database_instance_count
+  instance_class             = var.database_instance_class
+  allocated_storage          = var.database_allocated_storage
+  max_allocated_storage      = var.database_max_allocated_storage
+  multi_az                   = false
   backup_retention_period    = var.database_backup_retention_period
   deletion_protection        = var.database_deletion_protection
-  skip_final_snapshot        = var.database_skip_final_snapshot
   final_snapshot_identifier  = var.database_final_snapshot_identifier
   tags                       = local.common_tags
 }

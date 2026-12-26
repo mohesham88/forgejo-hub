@@ -62,8 +62,33 @@ variable "endpoint_public_access_cidrs" {
 }
 
 variable "database_engine_version" {
-  type    = string
-  default = "17.12"
+  description = "PostgreSQL engine version."
+  type        = string
+  default     = "17.12"
+}
+
+variable "database_instance_class" {
+  description = "RDS PostgreSQL instance class for staging."
+  type        = string
+  default     = "db.t4g.micro"
+}
+
+variable "database_allocated_storage" {
+  description = "Initial RDS PostgreSQL storage in GiB."
+  type        = number
+  default     = 20
+}
+
+variable "database_max_allocated_storage" {
+  description = "Maximum RDS PostgreSQL storage autoscaling limit in GiB."
+  type        = number
+  default     = 100
+}
+
+variable "database_final_snapshot_identifier" {
+  description = "Unique identifier for the final staging database snapshot."
+  type        = string
+  default     = "forgejo-hub-staging-postgres-final"
 }
 
 variable "github_oidc_provider_arn" {

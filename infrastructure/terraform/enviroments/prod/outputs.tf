@@ -31,17 +31,12 @@ output "eks_viewer_role_arn" {
 }
 
 output "database_endpoint" {
-  description = "Aurora PostgreSQL writer endpoint."
+  description = "RDS PostgreSQL endpoint hostname."
   value       = module.database.endpoint
 }
 
-output "database_reader_endpoint" {
-  description = "Aurora PostgreSQL reader endpoint."
-  value       = module.database.reader_endpoint
-}
-
 output "database_secret_arn" {
-  description = "Aurora-managed master secret ARN."
+  description = "RDS-managed Secrets Manager ARN for the administrative database password."
   value       = module.database.master_user_secret_arn
 }
 
@@ -50,13 +45,8 @@ output "forgejo_database_secret_arn" {
   value       = aws_secretsmanager_secret.forgejo_database.arn
 }
 
-output "database_bootstrap_role_arn" {
-  description = "IAM role ARN assumed by the in-cluster database bootstrap job."
-  value       = module.database_bootstrap.role_arn
-}
-
 output "database_name" {
-  description = "Database name used by Forgejo on the production Aurora cluster."
+  description = "Database name used by Forgejo on the production PostgreSQL instance."
   value       = "forgejo"
 }
 

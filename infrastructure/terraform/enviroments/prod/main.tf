@@ -73,23 +73,20 @@ resource "aws_eks_addon" "efs_csi" {
 }
 
 module "database" {
-  source = "../../modules/aurora"
+  source = "../../modules/postgres"
 
-  cluster_identifier         = "forgejo-hub-${var.environment}-postgres"
+  identifier                 = "forgejo-hub-${var.environment}-postgres-db"
   vpc_id                     = module.vpc.vpc_id
   subnet_ids                 = module.vpc.private_subnets
-  availability_zones         = var.azs
   allowed_security_group_ids = [module.eks.cluster_security_group_id]
   engine_version             = var.database_engine_version
-
-  min_capacity              = var.database_min_capacity
-  max_capacity              = var.database_max_capacity
-  seconds_until_auto_pause  = null
-  instance_count            = 2
-  backup_retention_period   = 7
-  deletion_protection       = true
-  skip_final_snapshot       = false
-  final_snapshot_identifier = var.database_final_snapshot_identifier
+  instance_class             = var.database_instance_class
+  allocated_storage          = var.database_allocated_storage
+  max_allocated_storage      = var.database_max_allocated_storage
+  multi_az                   = true
+  backup_retention_period    = 7
+  deletion_protection        = true
+  final_snapshot_identifier  = var.database_final_snapshot_identifier
 
   tags = {
     Project     = "Forgejo-Hub"
@@ -101,23 +98,6 @@ resource "aws_secretsmanager_secret" "forgejo_database" {
   name                    = "forgejo-hub-${var.environment}-forgejo-database"
   description             = "Password for the Forgejo application database role."
   recovery_window_in_days = 7
-
-  tags = {
-    Project     = "Forgejo-Hub"
-    Environment = var.environment
-  }
-}
-
-module "database_bootstrap" {
-  source = "../../modules/database-bootstrap"
-
-  name_prefix            = "forgejo-hub"
-  environment            = var.environment
-  oidc_provider_arn      = module.eks.oidc_provider_arn
-  oidc_issuer            = replace(module.eks.cluster_oidc_issuer_url, "https://", "")
-  cluster_resource_id    = module.database.cluster_resource_id
-  master_username        = "forgejo"
-  application_secret_arn = aws_secretsmanager_secret.forgejo_database.arn
 
   tags = {
     Project     = "Forgejo-Hub"
