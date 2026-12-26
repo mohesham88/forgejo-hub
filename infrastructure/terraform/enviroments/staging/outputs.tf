@@ -21,13 +21,13 @@ output "eks_cluster_name" {
 }
 
 output "database_endpoint" {
-  description = "Aurora PostgreSQL writer endpoint."
-  value       = aws_cloudformation_stack.database.outputs["DatabaseEndpoint"]
+  description = "RDS PostgreSQL endpoint hostname."
+  value       = module.database.endpoint
 }
 
 output "database_secret_arn" {
-  description = "Aurora-managed master secret ARN, used only for database administration."
-  value       = aws_cloudformation_stack.database.outputs["DatabaseSecretArn"]
+  description = "RDS-managed Secrets Manager ARN for the administrative database password."
+  value       = module.database.master_user_secret_arn
 }
 
 output "forgejo_database_secret_arn" {
@@ -35,14 +35,9 @@ output "forgejo_database_secret_arn" {
   value       = aws_secretsmanager_secret.forgejo_database.arn
 }
 
-output "database_bootstrap_role_arn" {
-  description = "IAM role ARN assumed by the in-cluster database bootstrap job."
-  value       = module.database_bootstrap.role_arn
-}
-
 output "database_name" {
-  description = "Database name used by Forgejo on the staging Aurora cluster."
-  value       = "postgres"
+  description = "Database name used by Forgejo on the staging PostgreSQL instance."
+  value       = "forgejo"
 }
 
 output "github_actions_role_arn" {

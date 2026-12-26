@@ -36,8 +36,8 @@ jobs:
       EKS_CLUSTER_NAME: forgejo-hub-${{ github.event_name == 'workflow_dispatch' && inputs.target_environment || 'staging' }}
       FORGEJO_DATABASE_NAME: ${{ vars.FORGEJO_DATABASE_NAME }}
       FORGEJO_DATABASE_ENDPOINT: ${{ vars.FORGEJO_DATABASE_ENDPOINT }}
+      FORGEJO_DATABASE_ADMIN_SECRET_ARN: ${{ vars.FORGEJO_DATABASE_ADMIN_SECRET_ARN }}
       FORGEJO_APP_DATABASE_SECRET_ARN: ${{ vars.FORGEJO_APP_DATABASE_SECRET_ARN }}
-      FORGEJO_DB_BOOTSTRAP_ROLE_ARN: ${{ vars.FORGEJO_DB_BOOTSTRAP_ROLE_ARN }}
       FORGEJO_EXTERNAL_SECRETS_ROLE_ARN: ${{ vars.FORGEJO_EXTERNAL_SECRETS_ROLE_ARN }}
       FORGEJO_S3_BUCKET_NAME: ${{ vars.FORGEJO_S3_BUCKET_NAME }}
       FORGEJO_S3_ROLE_ARN: ${{ vars.FORGEJO_S3_ROLE_ARN }}
@@ -54,8 +54,8 @@ jobs:
           test -n "$AWS_ROLE_ARN" || { echo "Set AWS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_NAME" || { echo "Set FORGEJO_DATABASE_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_DATABASE_ENDPOINT" || { echo "Set FORGEJO_DATABASE_ENDPOINT in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
+          test -n "$FORGEJO_DATABASE_ADMIN_SECRET_ARN" || { echo "Set FORGEJO_DATABASE_ADMIN_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_APP_DATABASE_SECRET_ARN" || { echo "Set FORGEJO_APP_DATABASE_SECRET_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
-          test -n "$FORGEJO_DB_BOOTSTRAP_ROLE_ARN" || { echo "Set FORGEJO_DB_BOOTSTRAP_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_EXTERNAL_SECRETS_ROLE_ARN" || { echo "Set FORGEJO_EXTERNAL_SECRETS_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_BUCKET_NAME" || { echo "Set FORGEJO_S3_BUCKET_NAME in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
           test -n "$FORGEJO_S3_ROLE_ARN" || { echo "Set FORGEJO_S3_ROLE_ARN in the $FORGEJO_ENVIRONMENT GitHub Environment."; exit 1; }
@@ -75,7 +75,7 @@ jobs:
             --query "length(Versions[?contains(VersionStages, 'AWSCURRENT')])" \
             --output text)"
           if [ "$current_version" = "0" ]; then
-            password="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+            password="$(openssl rand -base64 48 | tr -d '\n' | tr '/+' '_-')"
             test -n "$password" || { echo "Failed to generate the Forgejo database password."; exit 1; }
             aws secretsmanager put-secret-value \
               --secret-id "$FORGEJO_APP_DATABASE_SECRET_ARN" \
@@ -130,11 +130,37 @@ jobs:
             --create-namespace \
             --wait --timeout 5m
 
-      - name: Bootstrap Forgejo database role
+      - name: Synchronize database Secret from AWS
+        run: |
+          envsubst '${FORGEJO_DATABASE_ADMIN_SECRET_ARN} ${FORGEJO_APP_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_NAME} ${FORGEJO_DATABASE_ENDPOINT}' \
+            < kubernetes/forgejo/external-database-secret.yaml |
+            kubectl apply --filename -
+          if ! kubectl wait --for=condition=Ready externalsecret/forgejo-database-bootstrap \
+            --namespace "$FORGEJO_NAMESPACE" --timeout=5m; then
+            kubectl describe externalsecret forgejo-database-bootstrap --namespace "$FORGEJO_NAMESPACE"
+            kubectl describe secretstore aws-secretsmanager --namespace "$FORGEJO_NAMESPACE"
+            exit 1
+          fi
+          if ! kubectl wait --for=condition=Ready externalsecret/forgejo-database \
+            --namespace "$FORGEJO_NAMESPACE" --timeout=5m; then
+            kubectl describe externalsecret forgejo-database --namespace "$FORGEJO_NAMESPACE"
+            kubectl describe secretstore aws-secretsmanager --namespace "$FORGEJO_NAMESPACE"
+            exit 1
+          fi
+          if kubectl get deployment \
+            --namespace "$FORGEJO_NAMESPACE" \
+            --selector app.kubernetes.io/instance=forgejo \
+            --output name | grep --quiet .; then
+            kubectl rollout restart deployment \
+              --namespace "$FORGEJO_NAMESPACE" \
+              --selector app.kubernetes.io/instance=forgejo
+          fi
+
+      - name: Bootstrap and verify Forgejo database role
         run: |
           kubectl delete job forgejo-db-bootstrap \
             --namespace "$FORGEJO_NAMESPACE" --ignore-not-found
-          envsubst '${FORGEJO_DB_BOOTSTRAP_ROLE_ARN} ${FORGEJO_APP_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_ENDPOINT} ${FORGEJO_DATABASE_NAME}' \
+          envsubst '${FORGEJO_DATABASE_ENDPOINT} ${FORGEJO_DATABASE_NAME}' \
             < kubernetes/forgejo/database-bootstrap.yaml |
             kubectl apply --filename -
           if ! kubectl wait --for=condition=complete job/forgejo-db-bootstrap \
@@ -142,18 +168,6 @@ jobs:
             kubectl describe job forgejo-db-bootstrap --namespace "$FORGEJO_NAMESPACE"
             kubectl logs job/forgejo-db-bootstrap --namespace "$FORGEJO_NAMESPACE" \
               --all-containers=true --prefix=true
-            exit 1
-          fi
-
-      - name: Synchronize database Secret from AWS
-        run: |
-          envsubst '${FORGEJO_APP_DATABASE_SECRET_ARN} ${FORGEJO_DATABASE_NAME} ${FORGEJO_DATABASE_ENDPOINT}' \
-            < kubernetes/forgejo/external-database-secret.yaml |
-            kubectl apply --filename -
-          if ! kubectl wait --for=condition=Ready externalsecret/forgejo-database \
-            --namespace "$FORGEJO_NAMESPACE" --timeout=5m; then
-            kubectl describe externalsecret forgejo-database --namespace "$FORGEJO_NAMESPACE"
-            kubectl describe secretstore aws-secretsmanager --namespace "$FORGEJO_NAMESPACE"
             exit 1
           fi
 
@@ -187,9 +201,14 @@ jobs:
               --output jsonpath='{.items[*].metadata.name}'); do
               kubectl describe pod "$pod" --namespace "$FORGEJO_NAMESPACE"
               for container in $(kubectl get pod "$pod" --namespace "$FORGEJO_NAMESPACE" \
-                --output jsonpath='{.spec.initContainers[*].name}'); do
+                --output json |
+                jq -r '(.status.initContainerStatuses // []) + (.status.containerStatuses // []) | .[] | select(.restartCount > 0) | .name'); do
+                echo "Logs for restarted container $container in pod $pod:"
                 kubectl logs "$pod" --namespace "$FORGEJO_NAMESPACE" \
-                  --container "$container" --previous || true
+                  --container "$container" --previous ||
+                  kubectl logs "$pod" --namespace "$FORGEJO_NAMESPACE" \
+                    --container "$container" ||
+                  true
               done
             done
             exit 1

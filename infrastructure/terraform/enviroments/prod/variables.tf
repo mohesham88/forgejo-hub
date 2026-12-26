@@ -56,27 +56,33 @@ variable "endpoint_public_access_cidrs" {
 }
 
 variable "database_engine_version" {
-  description = "Aurora PostgreSQL engine version."
+  description = "PostgreSQL engine version."
   type        = string
   default     = "17.12"
 }
 
-variable "database_min_capacity" {
-  description = "Aurora Serverless v2 minimum ACUs for the writer and reader."
-  type        = number
-  default     = 0.5
+variable "database_instance_class" {
+  description = "RDS PostgreSQL instance class for production."
+  type        = string
+  default     = "db.t4g.medium"
 }
 
-variable "database_max_capacity" {
-  description = "Aurora Serverless v2 maximum ACUs for each instance."
+variable "database_allocated_storage" {
+  description = "Initial RDS PostgreSQL storage in GiB."
   type        = number
-  default     = 4
+  default     = 50
+}
+
+variable "database_max_allocated_storage" {
+  description = "Maximum RDS PostgreSQL storage autoscaling limit in GiB."
+  type        = number
+  default     = 200
 }
 
 variable "database_final_snapshot_identifier" {
-  description = "Identifier for the final Aurora snapshot on cluster deletion."
+  description = "Unique identifier for the final production database snapshot."
   type        = string
-  default     = "forgejo-hub-prod-postgres-final"
+  default     = "forgejo-hub-prod-postgres-db-final"
 }
 
 variable "github_oidc_provider_arn" {

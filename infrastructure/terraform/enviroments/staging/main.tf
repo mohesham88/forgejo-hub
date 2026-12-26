@@ -34,39 +34,6 @@ module "eks" {
   }
 }
 
-data "aws_rds_cluster" "database" {
-  cluster_identifier = "forgejo-hub-${var.environment}-postgres"
-  depends_on         = [aws_cloudformation_stack.database]
-}
-
-resource "aws_secretsmanager_secret" "forgejo_database" {
-  name                    = "forgejo-hub-${var.environment}-forgejo-database"
-  description             = "Password for the Forgejo application database role."
-  recovery_window_in_days = 7
-
-  tags = {
-    Project     = "Forgejo-Hub"
-    Environment = var.environment
-  }
-}
-
-module "database_bootstrap" {
-  source = "../../modules/database-bootstrap"
-
-  name_prefix            = "forgejo-hub"
-  environment            = var.environment
-  oidc_provider_arn      = module.eks.oidc_provider_arn
-  oidc_issuer            = replace(module.eks.cluster_oidc_issuer_url, "https://", "")
-  cluster_resource_id    = data.aws_rds_cluster.database.cluster_resource_id
-  master_username        = "forgejo"
-  application_secret_arn = aws_secretsmanager_secret.forgejo_database.arn
-
-  tags = {
-    Project     = "Forgejo-Hub"
-    Environment = var.environment
-  }
-}
-
 module "forgejo_storage" {
   source = "../../modules/forgejo-storage"
 
@@ -107,28 +74,21 @@ resource "aws_eks_addon" "efs_csi" {
   }
 }
 
-resource "aws_security_group" "database" {
-  name_prefix = "forgejo-hub-${var.environment}-db-"
-  description = "Allow PostgreSQL access from EKS nodes."
-  vpc_id      = module.vpc.vpc_id
+module "database" {
+  source = "../../modules/postgres"
 
-  ingress {
-    description     = "PostgreSQL from the EKS cluster security group"
-    from_port       = 5432
-    to_port         = 5432
-    protocol        = "tcp"
-    security_groups = [module.eks.cluster_security_group_id]
-  }
-
-  tags = {
-    Project     = "Forgejo-Hub"
-    Environment = var.environment
-  }
-}
-
-resource "aws_db_subnet_group" "database" {
-  name       = "forgejo-hub-${var.environment}-db"
-  subnet_ids = module.vpc.private_subnets
+  identifier                 = "forgejo-hub-${var.environment}-postgres-db"
+  vpc_id                     = module.vpc.vpc_id
+  subnet_ids                 = module.vpc.private_subnets
+  allowed_security_group_ids = [module.eks.cluster_security_group_id]
+  engine_version             = var.database_engine_version
+  instance_class             = var.database_instance_class
+  allocated_storage          = var.database_allocated_storage
+  max_allocated_storage      = var.database_max_allocated_storage
+  multi_az                   = false
+  backup_retention_period    = 1
+  deletion_protection        = false
+  final_snapshot_identifier  = var.database_final_snapshot_identifier
 
   tags = {
     Project     = "Forgejo-Hub"
@@ -136,47 +96,10 @@ resource "aws_db_subnet_group" "database" {
   }
 }
 
-resource "aws_cloudformation_stack" "database" {
-  name = "forgejo-hub-${var.environment}-aurora"
-
-  template_body = jsonencode({
-    AWSTemplateFormatVersion = "2010-09-09"
-    Resources = {
-      AuroraCluster = {
-        Type                = "AWS::RDS::DBCluster"
-        DeletionPolicy      = "Delete"
-        UpdateReplacePolicy = "Delete"
-        Properties = {
-          DBClusterIdentifier         = "forgejo-hub-${var.environment}-postgres"
-          Engine                      = "aurora-postgresql"
-          EngineVersion               = var.database_engine_version
-          MasterUsername              = "forgejo"
-          ManageMasterUserPassword    = true
-          DBSubnetGroupName           = aws_db_subnet_group.database.name
-          VpcSecurityGroupIds         = [aws_security_group.database.id]
-          EnableVPCNetworking         = true
-          EnableInternetAccessGateway = false
-          StorageEncrypted            = false
-          BackupRetentionPeriod       = 1
-          DeletionProtection          = false
-          WithExpressConfiguration    = true
-          CopyTagsToSnapshot          = true
-          Tags = [
-            { Key = "Project", Value = "Forgejo-Hub" },
-            { Key = "Environment", Value = var.environment }
-          ]
-        }
-      }
-    }
-    Outputs = {
-      DatabaseEndpoint = {
-        Value = { "Fn::GetAtt" = ["AuroraCluster", "Endpoint.Address"] }
-      }
-      DatabaseSecretArn = {
-        Value = { "Fn::GetAtt" = ["AuroraCluster", "MasterUserSecret.SecretArn"] }
-      }
-    }
-  })
+resource "aws_secretsmanager_secret" "forgejo_database" {
+  name                    = "forgejo-hub-${var.environment}-forgejo-database"
+  description             = "Password for the Forgejo application database role."
+  recovery_window_in_days = 7
 
   tags = {
     Project     = "Forgejo-Hub"
