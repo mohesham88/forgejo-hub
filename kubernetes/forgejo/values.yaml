@@ -35,6 +35,8 @@ gitea:
     - secret:
         secretName: forgejo-database
   config:
+    server:
+      ROOT_URL: ${FORGEJO_ROOT_URL}
     service:
       DISABLE_REGISTRATION: false
       REQUIRE_SIGNIN_VIEW: true
