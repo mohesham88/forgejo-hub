@@ -12,7 +12,7 @@ The goal is to make a Forgejo deployment reproducible and operable in the
 cloud, with an affordable staging environment for development and a more
 resilient production design.
 
-<img width="2506" height="2600" alt="Forgejo Hub architecture" src="https://github.com/user-attachments/assets/b84bc858-0dc0-4a8a-b5d0-1ecd1fbd6abe" />
+<img width="2506" height="2600" alt="ForgejoHub (3)" src="https://github.com/user-attachments/assets/5657c9e3-286c-4a1d-b5a3-b9c6795737ad" />
 
 ## Environments
 
