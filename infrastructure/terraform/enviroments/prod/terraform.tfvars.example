@@ -1,6 +1,9 @@
 cidr = "10.1.0.0/16"
 
 environment = "prod"
+# Set to the hostname from `kubectl get service forgejo-http -n forgejo`
+# after the production Forgejo service has created its ELB.
+forgejo_origin_domain_name = ""
 # Get this value from `terraform output -raw github_oidc_provider_arn`
 # in infrastructure/terraform/account-identity after applying that stack.
 github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"

@@ -15,6 +15,16 @@ output "eks_cluster_name" {
   value       = module.eks.cluster_name
 }
 
+output "forgejo_cloudfront_domain_name" {
+  description = "CloudFront hostname for production Forgejo, or null until its ELB origin is configured."
+  value       = try(module.forgejo_cloudfront[0].domain_name, null)
+}
+
+output "forgejo_root_url" {
+  description = "Canonical HTTPS URL to set as FORGEJO_ROOT_URL in the prod GitHub Environment."
+  value       = try("https://${module.forgejo_cloudfront[0].domain_name}/", null)
+}
+
 output "github_actions_role_arn" {
   description = "Set as the AWS_ROLE_ARN variable in the GitHub prod Environment."
   value       = aws_iam_role.github_actions.arn
