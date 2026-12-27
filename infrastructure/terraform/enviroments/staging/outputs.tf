@@ -20,6 +20,16 @@ output "eks_cluster_name" {
   value       = module.eks.cluster_name
 }
 
+output "forgejo_cloudfront_domain_name" {
+  description = "CloudFront hostname for staging Forgejo, or null until its ELB origin is configured."
+  value       = try(module.forgejo_cloudfront[0].domain_name, null)
+}
+
+output "forgejo_root_url" {
+  description = "Canonical HTTPS URL to set as FORGEJO_ROOT_URL in the staging GitHub Environment."
+  value       = try("https://${module.forgejo_cloudfront[0].domain_name}/", null)
+}
+
 output "database_endpoint" {
   description = "RDS PostgreSQL endpoint hostname."
   value       = module.database.endpoint

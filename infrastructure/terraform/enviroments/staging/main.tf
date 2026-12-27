@@ -34,6 +34,15 @@ module "eks" {
   }
 }
 
+module "forgejo_cloudfront" {
+  count  = var.forgejo_origin_domain_name == "" ? 0 : 1
+  source = "../../modules/cloudfront"
+
+  name_prefix        = "forgejo-hub"
+  environment        = var.environment
+  origin_domain_name = var.forgejo_origin_domain_name
+}
+
 module "forgejo_storage" {
   source = "../../modules/forgejo-storage"
 

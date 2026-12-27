@@ -3,6 +3,17 @@ variable "environment" {
   default = "staging"
 }
 
+variable "forgejo_origin_domain_name" {
+  description = "DNS hostname of the staging Forgejo ELB. Leave empty to create the distribution after the ELB exists."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.forgejo_origin_domain_name == "" || can(regex("^[A-Za-z0-9.-]+$", var.forgejo_origin_domain_name))
+    error_message = "forgejo_origin_domain_name must be a DNS hostname without a scheme, port, or path."
+  }
+}
+
 variable "cidr" {
   type    = string
   default = "10.0.0.0/16"
